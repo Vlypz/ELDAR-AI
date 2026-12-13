@@ -88,6 +88,7 @@ import ai.eldar.app.data.SecureKeyStore
 import ai.eldar.app.data.StoredChatMessage
 import kotlinx.coroutines.launch
 import org.json.JSONArray
+import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.Locale
 
@@ -587,22 +588,29 @@ private fun ProjectsScreen(apiKey: String, modelId: String) {
                 busy = true
                 scope.launch {
                     try {
-                        val readme = if (apiKey.isNotBlank()) {
+                        val generated = if (apiKey.isNotBlank()) {
                             QuotaMonitor.recordRequest(context)
-                            GeminiClient.generateText(
+                            val raw = GeminiClient.generateText(
                                 apiKey,
                                 modelId,
-                                listOf(GeminiTurn("user", "Buat dokumen perencanaan proyek yang terstruktur untuk ide berikut. Sertakan tujuan, fitur, struktur folder yang disarankan, tahapan, dan kriteria selesai. Jangan mengklaim file selain README telah dibuat.\n" + brief)),
+                                listOf(GeminiTurn(
+                                    "user",
+                                    "Buat proyek nyata berdasarkan kebutuhan berikut. Balas HANYA JSON valid (tanpa markdown fence) dengan format: {\"readme\":\"dokumentasi proyek\",\"files\":[{\"path\":\"src/main.txt\",\"content\":\"isi file lengkap\"}]}. Sertakan file sumber yang berguna, maksimal 15 file teks, jangan membuat binary, jangan gunakan path absolut atau .., dan jangan mengklaim sudah menguji file. Brief: " + brief
+                                )),
                                 AgentRouter.systemInstruction(AgentMode.CREATOR)
                             )
+                            parseGeneratedProject(raw)
                         } else {
-                            "# " + title + "\n\n## Deskripsi\n" + brief + "\n\n## Rencana awal\n- Definisikan kebutuhan.\n- Susun struktur proyek.\n- Implementasikan dan uji setiap bagian.\n"
+                            GeneratedProjectDraft(
+                                "# " + title + "\n\n## Deskripsi\n" + brief + "\n\n## Rencana awal\n- Definisikan kebutuhan.\n- Susun struktur proyek.\n- Implementasikan dan uji setiap bagian.\n",
+                                emptyMap()
+                            )
                         }
-                        val created = LocalWorkspace.createProject(context, title, brief, readme)
+                        val created = LocalWorkspace.createProject(context, title, brief, generated.readme, generated.files)
                         projects.add(0, created)
                         title = ""
                         brief = ""
-                        status = "Proyek lokal berhasil dibuat."
+                        status = "Proyek lokal berhasil dibuat dengan " + generated.files.size + " file tambahan."
                     } catch (error: Exception) {
                         status = error.message ?: "Pembuatan proyek gagal."
                     } finally {
@@ -640,6 +648,34 @@ private fun ProjectsScreen(apiKey: String, modelId: String) {
             text = { Text(preview, maxLines = 20, overflow = TextOverflow.Ellipsis) },
             confirmButton = { TextButton(onClick = { selected = null }) { Text("Close") } }
         )
+    }
+}
+
+
+private data class GeneratedProjectDraft(val readme: String, val files: Map<String, String>)
+
+private fun parseGeneratedProject(raw: String): GeneratedProjectDraft {
+    return try {
+        var candidate = raw.trim()
+        if (candidate.startsWith("```")) {
+            candidate = candidate.substringAfter('\n').substringBeforeLast("```").trim()
+        }
+        val start = candidate.indexOf('{')
+        val end = candidate.lastIndexOf('}')
+        require(start >= 0 && end > start) { "Respons tidak berisi JSON proyek." }
+        val json = JSONObject(candidate.substring(start, end + 1))
+        val readme = json.optString("readme").ifBlank { "# ELDAR Project\n\n" + raw }
+        val array = json.optJSONArray("files") ?: JSONArray()
+        val files = linkedMapOf<String, String>()
+        for (index in 0 until minOf(array.length(), 15)) {
+            val item = array.optJSONObject(index) ?: continue
+            val path = item.optString("path").trim()
+            val text = item.optString("content")
+            if (path.isNotBlank() && text.isNotBlank()) files[path] = text
+        }
+        GeneratedProjectDraft(readme, files)
+    } catch (_: Exception) {
+        GeneratedProjectDraft(raw, emptyMap())
     }
 }
 
