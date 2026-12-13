@@ -32,7 +32,7 @@ object LocalWorkspace {
             )
         }?.sortedByDescending { it.updatedAt } ?: emptyList()
 
-    fun createProject(context: Context, title: String, description: String, readme: String): ProjectEntry {
+    fun createProject(context: Context, title: String, description: String, readme: String, extraFiles: Map<String, String> = emptyMap()): ProjectEntry {
         val cleanTitle = title.trim().ifEmpty { "New ELDAR Project" }.take(70)
         val slug = cleanTitle.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-")
             .trim('-').ifEmpty { "eldar-project" }
@@ -45,6 +45,25 @@ object LocalWorkspace {
         val folder = File(root(context), folderName)
         check(folder.mkdirs()) { "Folder proyek tidak dapat dibuat." }
         File(folder, "README.md").writeText(readme, Charsets.UTF_8)
+        var totalBytes = 0L
+        extraFiles.entries.take(25).forEach { entry ->
+            val relative = entry.key.replace('\\', '/').trim('/')
+            require(relative.isNotBlank() && !relative.startsWith("/") &&
+                relative.split('/').none { it.isBlank() || it == "." || it == ".." }) {
+                "Path file proyek tidak valid."
+            }
+            require(relative != "README.md" && relative != "project.properties") {
+                "File khusus proyek tidak boleh ditimpa."
+            }
+            require(entry.value.length <= 200_000) { "File proyek terlalu besar." }
+            totalBytes += entry.value.toByteArray(Charsets.UTF_8).size
+            require(totalBytes <= 2_000_000) { "Total file proyek melewati batas 2 MB." }
+            val target = File(folder, relative).canonicalFile
+            val allowedRoot = folder.canonicalPath + File.separator
+            require(target.path.startsWith(allowedRoot)) { "Path file berada di luar folder proyek." }
+            target.parentFile?.mkdirs()
+            target.writeText(entry.value, Charsets.UTF_8)
+        }
         val metadata = "title=" + encode(cleanTitle) + "\ndescription=" + encode(description.take(500)) +
             "\ncreated=" + System.currentTimeMillis() + "\n"
         File(folder, "project.properties").writeText(metadata, Charsets.UTF_8)
