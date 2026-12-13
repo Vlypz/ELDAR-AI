@@ -1,29 +1,40 @@
 # ELDAR AI
 
-Android-first personal AI workspace. This repository starts as an empty repository; this initial foundation is intentionally small and buildable before deeper modules are added.
+ELDAR is an Android-first personal AI workspace. This repository was initially empty; the current commit establishes a native Android foundation and a repeatable Debug APK build.
 
-## Current foundation
+## Implemented
 
-- Native Android application using Kotlin and Jetpack Compose.
-- iOS-inspired visual language (original ELDAR identity; not an Apple UI copy).
-- Guest-first entry flow.
-- Settings for a user-provided Gemini API key and model ID.
-- Local encrypted credential storage where Android Keystore is available.
-- Gemini REST chat adapter with explicit error handling and configurable model ID.
-- GitHub Actions workflow for Android Debug APK builds.
+- Kotlin + Jetpack Compose Android app.
+- Original dark, iOS-inspired ELDAR chat interface.
+- Guest-first app entry.
+- Gemini API key entry and encrypted local storage using Android Keystore.
+- Configurable Gemini model ID.
+- Gemini text chat over HTTPS.
+- Dynamic text-model discovery from the Gemini API.
+- GitHub Actions Debug APK workflow.
 
-## Planned architecture (not all implemented yet)
+## Planned (not yet implemented)
 
-Adaptive Interface, Internet Intelligence (search + browser), Autonomous Software Operator, local/offline AI, multi-agent orchestration, Google/email authentication, cloud sync, and remote execution are planned modules. Their presence in documentation does not imply they are already implemented.
+Adaptive Dynamic Interface, web search, interactive browser, Autonomous Software Operator, local/offline AI, Google/email authentication, cloud sync, remote execution, and multi-agent orchestration remain future work. Documentation does not imply these modules are already available.
 
 ## Build
 
-The GitHub Actions workflow builds app-debug.apk with JDK 17 and Android Gradle Plugin. The workflow is the canonical build path. A local Gradle installation and Android SDK are required for local builds.
+The workflow at .github/workflows/android-debug.yml runs Gradle 8.9 with JDK 17 and uploads the Debug APK as an Actions artifact named eldar-debug-apk.
 
-## Credentials and account setup
+## First run
 
-Never commit API keys, OAuth client secrets, google-services.json, signing keys, or user data. Configure credentials through the app's secure settings or GitHub Actions secrets as applicable. Google and email sign-in require a separately configured identity provider; guest mode remains available without an account.
+1. Install the Debug APK.
+2. Open ELDAR and tap SETTINGS.
+3. Paste your own Gemini API key.
+4. Keep the model ID as gemini-3.5-flash-lite or load the available model list and choose one available to your project.
+5. Save and send a message.
 
-## Model IDs
+The Gemini model catalogue changes. Do not assume that a model name seen in a video or chat is a valid API model ID. Check the model list available to your own API key.
 
-The app keeps the Gemini model ID configurable rather than hardcoding an unverified name. Use a model ID currently listed in Google AI Studio / Gemini API documentation for the account and region in use.
+## Security
+
+Never commit API keys, OAuth client secrets, Firebase configuration, signing keys, or personal data. The API key entered in the app is encrypted in Android Keystore-backed storage. That protects it at rest on the device, but it does not make a client-side key suitable as a shared key for a public app. For a multi-user production service, route requests through a backend that stores its own secret.
+
+## Account providers
+
+Guest mode is implemented first. Google and email authentication need a configured identity provider (for example, a Firebase project, OAuth client IDs, and authorized package fingerprints) before they can be genuinely enabled. No fake sign-in flow is presented as working.
