@@ -464,7 +464,7 @@ private fun BrowserScreen(
             else -> "https://www.google.com/search?q=" + URLEncoder.encode(input, "UTF-8")
         }
         val uri = runCatching { Uri.parse(target) }.getOrNull()
-        if (uri?.scheme !in listOf("http", "https")) return
+        if (uri == null || uri.scheme !in listOf("http", "https")) return
         address = target
         webView?.loadUrl(target)
     }
